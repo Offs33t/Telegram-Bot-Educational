@@ -11,35 +11,30 @@ app.use(express.static('public'));
 app.post('/upload', async (req, res) => {
   try {
     const { image } = req.body;
+    if (!BOT_TOKEN || !CHAT_ID) return res.status(500).send('Missing BOT_TOKEN or CHAT_ID');
+    if (!image) return res.status(400).send('Missing image');
 
-    if (!BOT_TOKEN || !CHAT_ID) {
-      return res.status(500).send('Missing BOT_TOKEN or CHAT_ID');
-    }
-    if (!image) {
-      return res.status(400).send('Missing image');
-    }
+    const base64Data = image.replace(/^data:image\/\w+;base64,/, '');
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    const form = new FormData();
+    form.append('chat_id', CHAT_ID);
+    form.append('caption', 'Captured via Bot');
+    form.append('photo', new Blob([buffer], { type: 'image/jpeg' }), 'photo.jpg');
 
     const telegramResponse = await axios.post(
       `https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`,
-      {
-        chat_id: CHAT_ID,
-        photo: image,
-        caption: 'Captured via Bot'
-      }
+      form
     );
 
-    if (telegramResponse.data.ok) {
-      res.send('Success');
-    } else {
-      res.status(500).send('Telegram API Error');
-    }
+    if (telegramResponse.data.ok) return res.send('Success');
+    return res.status(500).send('Telegram API Error');
   } catch (error) {
-    console.error('Error:', error.message);
-    res.status(500).send('Server Error');
+    const details = error.response?.data || error.message;
+    console.error('Upload error:', details);
+    return res.status(500).send('Server Error');
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
