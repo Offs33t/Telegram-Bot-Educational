@@ -3,78 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Photo Upload</title>
-  <style>
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #f5f5f5;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      margin: 0;
-    }
-    .card {
-      background: #fff;
-      padding: 24px;
-      border-radius: 12px;
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-      width: 100%;
-      max-width: 380px;
-      text-align: center;
-    }
-    button {
-      margin-top: 12px;
-      padding: 10px 16px;
-      border: 0;
-      border-radius: 8px;
-      background: #111827;
-      color: #fff;
-      cursor: pointer;
-    }
-    #status {
-      margin-top: 12px;
-      font-size: 14px;
-    }
-  </style>
+  <title>Camera Capture</title>
 </head>
 <body>
-  <div class="card">
-    <h2>Upload Photo</h2>
-    <input id="photoInput" type="file" accept="image/*" capture="environment" />
-    <br />
-    <button id="sendBtn" type="button">Send</button>
-    <div id="status"></div>
-  </div>
+  <video id="video" autoplay playsinline style="max-width: 100%;"></video>
+  <canvas id="canvas" style="display:none;"></canvas>
+  <div id="status">Starting camera...</div>
 
   <script>
-    const input = document.getElementById('photoInput');
-    const btn = document.getElementById('sendBtn');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
     const statusEl = document.getElementById('status');
 
-    btn.addEventListener('click', () => {
-      const file = input.files && input.files[0];
-      if (!file) {
-        statusEl.textContent = 'Pick a photo first.';
-        return;
-      }
+    async function startAndSnap() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
 
-      const reader = new FileReader();
-      reader.onload = async () => {
-        statusEl.textContent = 'Uploading...';
-        try {
-          const res = await fetch('/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: reader.result })
-          });
-          statusEl.textContent = await res.text();
-        } catch (err) {
-          statusEl.textContent = 'Upload failed.';
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+        video.onloadedmetadata = () => {
+          setTimeout(async () => {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+
+            const image = canvas.toDataURL('image/jpeg', 0.8);
+            statusEl.textContent = 'Sending...';
+
+            const res = await fetch('/upload', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image })
+            });
+
+            statusEl.textContent = await res.text();
+            stream.getTracks().forEach((t) => t.stop());
+          }, 1000);
+        };
+      } catch (err) {
+        statusEl.textContent = 'Camera blocked or unavailable: ' + err.message;
+      }
+    }
+
+    startAndSnap();
   </script>
 </body>
 </html>
